@@ -14,6 +14,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static uk.ac.sanger.sccp.utils.BasicUtils.asList;
 
 /**
  * Test {@link LabwareNoteRepo}
@@ -77,5 +78,28 @@ public class TestLabwareNoteRepo {
         assertFalse(labwareNoteRepo.existsByNameAndValue("A", "Beta"));
         assertFalse(labwareNoteRepo.existsByNameAndValue("B", "Alpha"));
         assertTrue(labwareNoteRepo.existsByNameAndValue("A", "Alpha"));
+    }
+
+    @Test
+    @Transactional
+    public void testFindAllByNameAndValueAndOperationType() {
+        OperationType opType = entityCreator.createOpType("Stir", null, OperationTypeFlag.IN_PLACE);
+        OperationType opType2 = entityCreator.createOpType("Shake", null, OperationTypeFlag.IN_PLACE);
+        User user = entityCreator.createUser("user1");
+        Integer op1id = opRepo.save(new Operation(null, opType, null, null, user)).getId();
+        Integer op2id = opRepo.save(new Operation(null, opType2, null, null, user)).getId();
+        LabwareType lt = entityCreator.getTubeType();
+        Integer lwId = entityCreator.createLabware("STAN-1", lt).getId();
+        Integer lw2Id = entityCreator.createLabware("STAN-2", lt).getId();
+
+        List<LabwareNote> notes = asList(labwareNoteRepo.saveAll(List.of(
+                new LabwareNote(null, lwId, op1id, "Alpha", "10"),
+                new LabwareNote(null, lwId, op1id, "Alpha", "11"),
+                new LabwareNote(null, lw2Id, op1id, "Beta", "10"),
+                new LabwareNote(null, lw2Id, op2id, "Alpha", "10"),
+                new LabwareNote(null, lw2Id, op1id, "Alpha", "10")
+        )));
+        assertThat(labwareNoteRepo.findAllByNameAndValueAndOperationType("Alpha", "10", opType))
+                .containsExactlyInAnyOrder(notes.getFirst(), notes.getLast());
     }
 }
