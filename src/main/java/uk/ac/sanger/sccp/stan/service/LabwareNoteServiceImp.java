@@ -10,6 +10,7 @@ import uk.ac.sanger.sccp.utils.UCMap;
 import javax.persistence.EntityNotFoundException;
 import java.util.*;
 
+import static java.util.stream.Collectors.toSet;
 import static uk.ac.sanger.sccp.utils.BasicUtils.inMap;
 import static uk.ac.sanger.sccp.utils.BasicUtils.toLinkedHashSet;
 
@@ -36,6 +37,25 @@ public class LabwareNoteServiceImp implements LabwareNoteService {
     @Override
     public List<LabwareNote> findNamedNotesForLabwareAndOperationType(String name, Labware lw, OperationType opType) {
         return lwNoteRepo.findAllByNameAndLabwareIdInAndOperationType(name, List.of(lw.getId()), opType);
+    }
+
+    @Override
+    public List<LabwareNote> findNamedNotesForLabwaresAndOperationType(String name, Collection<Labware> labware, OperationType opType) {
+        Set<Integer> lwIds = labware.stream().map(Labware::getId).collect(toSet());
+        return lwNoteRepo.findAllByNameAndLabwareIdInAndOperationType(name, lwIds, opType);
+    }
+
+    @Override
+    public List<LabwareNote> findNamedNotesForLabwares(String name, Collection<Labware> labware) {
+        Set<Integer> lwIds = labware.stream().map(Labware::getId).collect(toSet());
+        return lwNoteRepo.findAllByLabwareIdInAndName(lwIds, name);
+    }
+
+    @Override
+    public Set<Integer> findLabwareIdsWithSpecificNote(String name, String value, OperationType opType) {
+        return lwNoteRepo.findAllByNameAndValueAndOperationType(name, value, opType).stream()
+                .map(LabwareNote::getLabwareId)
+                .collect(toSet());
     }
 
     @Override

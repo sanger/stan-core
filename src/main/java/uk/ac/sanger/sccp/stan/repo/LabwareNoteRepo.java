@@ -23,5 +23,10 @@ public interface LabwareNoteRepo extends CrudRepository<LabwareNote, Integer> {
             "and ln.labwareId in (?2)")
     List<LabwareNote> findAllByNameAndLabwareIdInAndOperationType(String name, Collection<Integer> labwareIds, OperationType opType);
 
+    @Query("select ln from LabwareNote ln " +
+            "join Operation op on (ln.operationId=op.id) " +
+            "where ln.name=?1 and ln.value=?2 and op.operationType=?3")
+    List<LabwareNote> findAllByNameAndValueAndOperationType(String name, String value, OperationType opType);
+
     List<LabwareNote> findAllByNameAndOperationIdIn(String lpNoteName, Collection<Integer> opIds);
 }
