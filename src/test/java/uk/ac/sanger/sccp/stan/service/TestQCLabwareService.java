@@ -24,6 +24,7 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static java.util.stream.Collectors.toList;
+import static java.util.stream.Collectors.toSet;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -32,6 +33,7 @@ import static org.mockito.Mockito.*;
 import static uk.ac.sanger.sccp.stan.Matchers.*;
 import static uk.ac.sanger.sccp.stan.service.operation.AnalyserServiceImp.RUN_NAME;
 import static uk.ac.sanger.sccp.utils.BasicUtils.inMap;
+import static uk.ac.sanger.sccp.utils.BasicUtils.nullOrEmpty;
 
 /**
  * Tests {@link QCLabwareServiceImp}
@@ -47,6 +49,8 @@ public class TestQCLabwareService {
     private CommentRepo mockCommentRepo;
     @Mock
     private OperationCommentRepo mockOpComRepo;
+    @Mock
+    private OperationTypeRepo mockOpTypeRepo;
     @Mock
     private WorkService mockWorkService;
     @Mock
@@ -78,13 +82,23 @@ public class TestQCLabwareService {
 
     @ParameterizedTest
     @CsvSource({
-            "false,false",
-            "false,true",
-            "true,true",
+            "other,false",
+            "other,true",
+            "atera,false",
+            "xenium,true",
     })
-    public void testPerform_ok(boolean xen, boolean terminated) {
+    public void testPerform_ok(String tech, boolean terminated) {
         User user = EntityFactory.getUser();
-        OperationType opType = EntityFactory.makeOperationType(xen ? QCLabwareServiceImp.XENIUM_ANALYSER_QC_NAME : "opname", null);
+        OperationType opType = EntityFactory.makeOperationType(switch (tech) {
+            case "xenium" -> QCLabwareServiceImp.XENIUM_ANALYSER_QC_NAME;
+            case "atera" -> QCLabwareServiceImp.ATERA_RUN_QC_NAME;
+            default -> "opname";
+        }, null);
+        OperationType priorOpType = switch (tech) {
+            case "xenium" ->  EntityFactory.makeOperationType("Xenium analyser", null);
+            case "atera" ->  EntityFactory.makeOperationType("Atera run", null);
+            default -> null;
+        };
         Labware lw = EntityFactory.getTube();
         UCMap<Labware> lwMap = UCMap.from(Labware::getBarcode, lw);
         UCMap<Work> workMap = UCMap.from(Work::getWorkNumber, EntityFactory.makeWork("SGP1"));
@@ -95,6 +109,7 @@ public class TestQCLabwareService {
         Comment terminatedComment = new Comment(50, "terminated early", "misc");
         when(mockCommentRepo.findByCategoryAndText("misc", "terminated early")).thenReturn(Optional.of(terminatedComment));
 
+        doReturn(priorOpType).when(service).priorOpType(any(), any());
         doReturn(opType).when(mockVal).checkOpType(anyString(), any(OperationTypeFlag.class));
         doReturn(lwMap).when(mockVal).checkLabware(anyCollection());
         doReturn(workMap).when(mockVal).checkWork(anyCollection());
@@ -102,7 +117,7 @@ public class TestQCLabwareService {
         doReturn(commentMap).when(mockVal).checkCommentIds(any());
         doNothing().when(service).checkSampleComments(any(), any(), any());
         doNothing().when(service).checkRunNamesPresent(any(), any());
-        doNothing().when(service).checkRunNames(any(), any(), any());
+        doNothing().when(service).checkRunNames(any(), any(), any(), any());
 
         OperationResult opres = new OperationResult(List.of(new Operation()), List.of(lw));
         doReturn(opres).when(service).record(any(), any(), any(), any(), any(), any(), any());
@@ -114,11 +129,17 @@ public class TestQCLabwareService {
         verify(service).checkTimestamps(mockVal, qcls, lwMap, mockClock);
         verify(service).checkComments(mockVal, qcls);
         verify(service).checkSampleComments(mockVal, qcls, lwMap);
-        verify(service).checkRunNames(problems, qcls, lwMap);
-        if (xen) {
+        verify(service).priorOpType(problems, opType);
+        if (tech.equals("xenium")) {
             verify(service).checkRunNamesPresent(problems, qcls);
+            verify(service).checkRunNames(problems, qcls, lwMap, priorOpType);
+        } else if (tech.equals("atera")) {
+            verify(service).checkRunNamesPresent(problems, qcls);
+            verify(service).checkWholeRun(problems, qcls, lwMap, priorOpType);
         } else {
             verify(service, never()).checkRunNamesPresent(any(), any());
+            verify(service).checkRunNames(problems, qcls, lwMap, priorOpType);
+            verify(service, never()).checkWholeRun(any(), any(), any(), any());
         }
 
         verify(service).record(user, opType, qcls, lwMap, workMap, commentMap, terminated ? terminatedComment : null);
@@ -140,7 +161,7 @@ public class TestQCLabwareService {
         verify(service, never()).checkTimestamps(any(), any(), any(), any());
         verify(service, never()).checkComments(any(), any());
         verify(service, never()).checkSampleComments(any(), any(), any());
-        verify(service, never()).checkRunNames(any(), any(), any());
+        verify(service, never()).checkRunNames(any(), any(), any(), any());
         verify(service, never()).record(any(), any(), any(), any(), any(), any(), any());
     }
 
@@ -162,10 +183,11 @@ public class TestQCLabwareService {
         when(mockVal.checkOpType(any(), any(OperationTypeFlag.class))).thenReturn(opType);
         when(mockVal.checkLabware(anyCollection())).thenReturn(lwMap);
         when(mockVal.checkWork(anyCollection())).thenReturn(workMap);
+        doReturn(null).when(service).priorOpType(any(), any());
 
         doAnswer(addProblem("Bad time")).when(service).checkTimestamps(any(), any(), any(), any());
         doAnswer(addProblem("Bad comment", commentMap)).when(service).checkComments(any(), any());
-        doAnswer(addProblem("Bad run name")).when(service).checkRunNames(any(), any(), any());
+        doAnswer(addProblem("Bad run name")).when(service).checkRunNames(any(), any(), any(), any());
 
         assertValidationException(() -> service.perform(user, request),
                 List.of("Problem A.", "Problem B.", "Bad time", "Bad comment", "Bad run name",
@@ -176,9 +198,26 @@ public class TestQCLabwareService {
         verify(mockVal).checkWork(List.of("SGP1"));
         verify(service).checkTimestamps(any(), same(qcls), same(lwMap), same(mockClock));
         verify(service).checkComments(any(), same(qcls));
-        verify(service).checkRunNames(any(), same(qcls), same(lwMap));
+        verify(service).checkRunNames(any(), same(qcls), same(lwMap), isNull());
 
         verify(service, never()).record(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "Xenium analyser QC, Xenium analyser,",
+            "Atera run QC, Atera run,",
+            "Bananas,,",
+            "Atera run QC,,Prior operation type Atera run missing from database.",
+    })
+    void testPriorOpType(String qcOpName, String priorOpName, String expectedProblem) {
+        OperationType qcOpType = qcOpName==null ? null : EntityFactory.makeOperationType(qcOpName, null);
+        OperationType priorOpType = priorOpName==null ? null : EntityFactory.makeOperationType(priorOpName, null);
+        when(mockOpTypeRepo.findByName(priorOpName)).thenReturn(Optional.ofNullable(priorOpType));
+
+        List<String> problems = new ArrayList<>();
+        assertSame(priorOpType, service.priorOpType(problems, qcOpType));
+        assertProblem(problems, expectedProblem);
     }
 
     @Test
@@ -322,26 +361,39 @@ public class TestQCLabwareService {
         );
         UCMap<Labware> lwMap = UCMap.from(Labware::getBarcode, lw);
         List<String> problems = new ArrayList<>(0);
-        service.checkRunNames(problems, qcls, lwMap);
+        OperationType priorOpType = EntityFactory.makeOperationType("prior", null);
+        service.checkRunNames(problems, qcls, lwMap, priorOpType);
         verifyNoInteractions(mockLwNoteService);
         assertThat(problems).isEmpty();
     }
 
     @ParameterizedTest
-    @ValueSource(booleans={false,true})
-    public void testCheckRunNames(boolean valid) {
+    @CsvSource({
+            "true,true",
+            "false,true",
+            "true,false",
+    })
+    public void testCheckRunNames(boolean hasPriorOp, boolean valid) {
         LabwareType lt = EntityFactory.getTubeType();
         Labware[] lws = IntStream.range(0,3).mapToObj(i -> EntityFactory.makeEmptyLabware(lt, "STAN-"+i)).toArray(Labware[]::new);
+        OperationType priorOpType = hasPriorOp ? EntityFactory.makeOperationType("prior", null) : null;
         UCMap<Labware> lwMap = UCMap.from(Labware::getBarcode, lws);
         List<QCLabware> qcls = List.of(
                 new QCLabware(lws[0].getBarcode(), "run1", null, null, null, null),
                 new QCLabware(lws[1].getBarcode(), "run2", null, null, null, null),
                 new QCLabware(lws[2].getBarcode(), null, null, null, null, null)
         );
-        UCMap<Set<String>> bcValues = new UCMap<>(2);
-        bcValues.put(lws[0].getBarcode(), Set.of("run1", "runA"));
-        bcValues.put(lws[1].getBarcode(), Set.of("run2", "runB"));
-        when(mockLwNoteService.findNoteValuesForLabware(anyCollection(), any())).thenReturn(bcValues);
+        List<LabwareNote> notes = List.of(
+                new LabwareNote(1, lws[0].getId(), 100, "run", "run1"),
+                new LabwareNote(1, lws[0].getId(), 101, "run", "runA"),
+                new LabwareNote(1, lws[1].getId(), 102, "run", "run2"),
+                new LabwareNote(1, lws[1].getId(), 103, "run", "runB")
+        );
+        if (hasPriorOp) {
+            when(mockLwNoteService.findNamedNotesForLabwaresAndOperationType(any(), any(), any())).thenReturn(notes);
+        } else {
+            when(mockLwNoteService.findNamedNotesForLabwares(any(), any())).thenReturn(notes);
+        }
 
         Set<Labware> lwSet;
         if (valid) {
@@ -353,8 +405,12 @@ public class TestQCLabwareService {
         }
 
         List<String> problems = new ArrayList<>(valid ? 0 : 2);
-        service.checkRunNames(problems, qcls, lwMap);
-        verify(mockLwNoteService).findNoteValuesForLabware(lwSet, RUN_NAME);
+        service.checkRunNames(problems, qcls, lwMap, priorOpType);
+        if (hasPriorOp) {
+            verify(mockLwNoteService).findNamedNotesForLabwaresAndOperationType(RUN_NAME, lwSet, priorOpType);
+        } else {
+            verify(mockLwNoteService).findNamedNotesForLabwares(RUN_NAME, lwSet);
+        }
         if (valid) {
             assertThat(problems).isEmpty();
         } else {
@@ -363,6 +419,48 @@ public class TestQCLabwareService {
                     "runY is not a recorded run-name for labware STAN-2."
             );
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource(value={
+            "run1 run1; stan-1 stan-2; STAN-1 STAN-2;",
+            "run1 run2; STAN-1 STAN-2; STAN-1 STAN-2;More than one run name specified in request.",
+            "run1 run1 run1; stan-1 stan-2 stan-3; STAN-1 STAN-2;Labware not part of specified run: [STAN-3]",
+            "run1 run1; stan-1 STAN-2; STAN-1 STAN-2 STAN-3 STAN-4;2 labware that were part of run run1 are missing from this request.",
+            "run1 run1; stan-1 STAN-2; STAN-1 STAN-3;Labware not part of specified run: [STAN-2]/1 labware that was part of run run1 is missing from this request.",
+    }, delimiter=';')
+    public void testCheckWholeRun(String runsJoined, String requestBarcodesJoined, String runBarcodesJoined,
+                                  String problemsJoined) {
+        OperationType priorOpType = EntityFactory.makeOperationType("atera run", null);
+        String[] runs = runsJoined.split("\\s+");
+        String[] requestBarcodes = requestBarcodesJoined.split("\\s+");
+        String[] runBarcodes = runBarcodesJoined.split("\\s+");
+        String[] expectedProblems = problemsJoined==null ? new String[0] : problemsJoined.split("/");
+        final LabwareType lt = EntityFactory.getTubeType();
+        List<Labware> labware = Stream.concat(Arrays.stream(requestBarcodes), Arrays.stream(runBarcodes))
+                .filter(bc -> !nullOrEmpty(bc))
+                .map(String::toUpperCase)
+                .distinct()
+                .map(bc -> EntityFactory.makeEmptyLabware(lt, bc))
+                .toList();
+        UCMap<Labware> allLwMap = UCMap.from(labware, Labware::getBarcode);
+        List<QCLabware> qcls = Zip.of(Arrays.stream(runs), Arrays.stream(requestBarcodes))
+                .map((run, bc) -> new QCLabware(bc, run, null, null, null, null))
+                .toList();
+        Set<Integer> runLwIds = Arrays.stream(runBarcodes)
+                .filter(bc -> !nullOrEmpty(bc))
+                .map(bc -> allLwMap.get(bc).getId())
+                .collect(toSet());
+        when(mockLwNoteService.findLabwareIdsWithSpecificNote(any(), any(), any())).thenReturn(runLwIds);
+        List<String> problems = new ArrayList<>(expectedProblems.length);
+        UCMap<Labware> requestLwMap = Arrays.stream(requestBarcodes)
+                .map(allLwMap::get)
+                .collect(UCMap.toUCMap(Labware::getBarcode));
+        service.checkWholeRun(problems, qcls, requestLwMap, priorOpType);
+        if (runs.length==1) {
+            verify(mockLwNoteService).findLabwareIdsWithSpecificNote("run", runs[0], priorOpType);
+        }
+        assertThat(problems).containsExactlyInAnyOrder(expectedProblems);
     }
 
     private static LocalDateTime ldt(int day) {

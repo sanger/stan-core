@@ -8,6 +8,7 @@ import uk.ac.sanger.sccp.stan.request.OperationResult;
 import uk.ac.sanger.sccp.stan.request.QCLabwareRequest;
 import uk.ac.sanger.sccp.stan.request.QCLabwareRequest.QCLabware;
 import uk.ac.sanger.sccp.stan.request.QCLabwareRequest.QCSampleComment;
+import uk.ac.sanger.sccp.stan.service.operation.AnalyserServiceImp;
 import uk.ac.sanger.sccp.stan.service.validation.ValidationHelper;
 import uk.ac.sanger.sccp.stan.service.validation.ValidationHelperFactory;
 import uk.ac.sanger.sccp.stan.service.work.WorkService;
@@ -21,20 +22,20 @@ import java.util.stream.Stream;
 import static java.util.stream.Collectors.toList;
 import static java.util.stream.Collectors.toSet;
 import static uk.ac.sanger.sccp.stan.service.operation.AnalyserServiceImp.RUN_NAME;
-import static uk.ac.sanger.sccp.utils.BasicUtils.containsDupes;
-import static uk.ac.sanger.sccp.utils.BasicUtils.nullOrEmpty;
+import static uk.ac.sanger.sccp.utils.BasicUtils.*;
 
 /**
  * @author dr6
  */
 @Service
 public class QCLabwareServiceImp implements QCLabwareService {
-    public static final String XENIUM_ANALYSER_QC_NAME="Xenium analyser QC";
+    public static final String XENIUM_ANALYSER_QC_NAME = "Xenium analyser QC", ATERA_RUN_QC_NAME = "Atera run QC";
     private final Clock clock;
     private final ValidationHelperFactory valFactory;
     private final OperationRepo opRepo;
     private final CommentRepo commentRepo;
     private final OperationCommentRepo opComRepo;
+    private final OperationTypeRepo opTypeRepo;
     private final WorkService workService;
     private final OperationService opService;
     private final LabwareNoteService lwNoteService;
@@ -42,6 +43,7 @@ public class QCLabwareServiceImp implements QCLabwareService {
     @Autowired
     public QCLabwareServiceImp(Clock clock, ValidationHelperFactory valFactory,
                                OperationRepo opRepo, CommentRepo commentRepo, OperationCommentRepo opComRepo,
+                               OperationTypeRepo opTypeRepo,
                                WorkService workService, OperationService opService,
                                LabwareNoteService lwNoteService) {
         this.clock = clock;
@@ -49,6 +51,7 @@ public class QCLabwareServiceImp implements QCLabwareService {
         this.opRepo = opRepo;
         this.commentRepo = commentRepo;
         this.opComRepo = opComRepo;
+        this.opTypeRepo = opTypeRepo;
         this.workService = workService;
         this.opService = opService;
         this.lwNoteService = lwNoteService;
@@ -78,15 +81,40 @@ public class QCLabwareServiceImp implements QCLabwareService {
         }
         Map<Integer, Comment> commentMap = checkComments(val, qcls);
         checkSampleComments(val, qcls, lwMap);
-        if (opType != null && opType.getName().equals(XENIUM_ANALYSER_QC_NAME)) {
+        OperationType priorOpType = priorOpType(val.getProblems(), opType);
+        if (priorOpType != null) {
             checkRunNamesPresent(val.getProblems(), qcls);
         }
-        checkRunNames(val.getProblems(), qcls, lwMap);
+        if (priorOpType != null && opType.getName().equalsIgnoreCase(ATERA_RUN_QC_NAME)) {
+            // Atera checks in a particular way to make sure the request labware matches the run
+            checkWholeRun(val.getProblems(), qcls, lwMap, priorOpType);
+        } else {
+            checkRunNames(val.getProblems(), qcls, lwMap, priorOpType);
+        }
         if (!val.getProblems().isEmpty()) {
             throw new ValidationException(val.getProblems());
         }
 
         return record(user, opType, qcls, lwMap, workMap, commentMap, terminatedComment);
+    }
+
+    public OperationType priorOpType(Collection<String> problems, OperationType qcOpType) {
+        if (qcOpType != null) {
+            String name = null;
+            if (qcOpType.getName().equalsIgnoreCase(ATERA_RUN_QC_NAME)) {
+                name = AnalyserServiceImp.Tech.atera.getOpName();
+            } else if (qcOpType.getName().equalsIgnoreCase(XENIUM_ANALYSER_QC_NAME)) {
+                name = AnalyserServiceImp.Tech.xenium.getOpName();
+            }
+            if (name != null) {
+                var priorOpTypeOpt = opTypeRepo.findByName(name);
+                if (priorOpTypeOpt.isPresent()) {
+                    return priorOpTypeOpt.get();
+                }
+                problems.add("Prior operation type "+name+" missing from database.");
+            }
+        }
+        return null;
     }
 
     /**
@@ -175,8 +203,10 @@ public class QCLabwareServiceImp implements QCLabwareService {
      * @param problems receptacle for problems
      * @param qcls request
      * @param lwMap map of labware from barcode
+     * @param priorOpType the prior operation type that recorded the run
      */
-    public void checkRunNames(Collection<String> problems, List<QCLabware> qcls, UCMap<Labware> lwMap) {
+    public void checkRunNames(Collection<String> problems, List<QCLabware> qcls, UCMap<Labware> lwMap,
+                              OperationType priorOpType) {
         Set<Labware> notedLabware = qcls.stream()
                 .filter(qcl -> !nullOrEmpty(qcl.getRunName()))
                 .map(qcl -> lwMap.get(qcl.getBarcode()))
@@ -185,15 +215,67 @@ public class QCLabwareServiceImp implements QCLabwareService {
         if (notedLabware.isEmpty()) {
             return;
         }
-        var bcValues = lwNoteService.findNoteValuesForLabware(notedLabware, RUN_NAME);
+        Map<Integer, Set<String>> lwIdNoteValues = new HashMap<>();
+        final List<LabwareNote> runNotes;
+        if (priorOpType==null) {
+            runNotes = lwNoteService.findNamedNotesForLabwares(RUN_NAME, notedLabware);
+        } else {
+            runNotes = lwNoteService.findNamedNotesForLabwaresAndOperationType(RUN_NAME, notedLabware, priorOpType);
+        }
+        for (LabwareNote note : runNotes) {
+            lwIdNoteValues.computeIfAbsent(note.getLabwareId(), k -> new HashSet<>()).add(note.getValue().toUpperCase());
+        }
         for (QCLabware qcl : qcls) {
             if (!nullOrEmpty(qcl.getRunName())) {
                 Labware lw = lwMap.get(qcl.getBarcode());
-                Set<String> values = bcValues.get(qcl.getBarcode());
-                if (lw!=null && (values == null || !values.contains(qcl.getRunName()))) {
-                    problems.add(String.format("%s is not a recorded run-name for labware %s.", qcl.getRunName(), lw.getBarcode()));
+                if (lw != null) {
+                    Set<String> values = lwIdNoteValues.get(lw.getId());
+                    if (values == null || !values.contains(qcl.getRunName().toUpperCase())) {
+                        problems.add(String.format("%s is not a recorded run-name for labware %s.", qcl.getRunName(), lw.getBarcode()));
+                    }
                 }
             }
+        }
+    }
+
+    /**
+     * Checks that one consistent run name is given and that labware in the request match the labware in the run
+     * @param problems receptacle for problems
+     * @param qcls request
+     * @param lwMap map of labware from barcode
+     * @param priorOpType the prior operation type that recorded the run
+     */
+    public void checkWholeRun(Collection<String> problems, List<QCLabware> qcls, UCMap<Labware> lwMap,
+                              OperationType priorOpType) {
+        Set<String> runs = qcls.stream()
+                .map(QCLabware::getRunName)
+                .filter(run -> !nullOrEmpty(run))
+                .collect(toSet());
+        if (runs.size() > 1) {
+            problems.add("More than one run name specified in request.");
+        }
+        if (runs.size() != 1) {
+            return;
+        }
+        String run = runs.iterator().next();
+        Set<Labware> labware = qcls.stream()
+                .filter(qcl -> !nullOrEmpty(qcl.getRunName()))
+                .map(qcl -> lwMap.get(qcl.getBarcode()))
+                .filter(Objects::nonNull)
+                .collect(toSet());
+        Set<Integer> notedLwIds = lwNoteService.findLabwareIdsWithSpecificNote(RUN_NAME, run, priorOpType);
+        List<String> barcodesNotPartOfRun = labware.stream()
+                .filter(lw -> !notedLwIds.contains(lw.getId()))
+                .map(Labware::getBarcode)
+                .toList();
+        if (!barcodesNotPartOfRun.isEmpty()) {
+            problems.add("Labware not part of specified run: " + barcodesNotPartOfRun);
+        }
+        Set<Integer> requestLwIds = lwMap.values().stream().map(Labware::getId).collect(toSet());
+        int numMissingFromRequest = (int) notedLwIds.stream().filter(id -> !requestLwIds.contains(id)).count();
+        if (numMissingFromRequest > 0) {
+            problems.add(pluralise("{#} labware that {was|were} part of run "
+                    + run + " {is|are} missing from this request.", numMissingFromRequest));
         }
     }
 

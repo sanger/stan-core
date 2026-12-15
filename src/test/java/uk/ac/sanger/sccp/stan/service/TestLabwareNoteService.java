@@ -69,6 +69,42 @@ class TestLabwareNoteService {
     }
 
     @Test
+    void testFindNamedNotesForLabwaresAndOperationType() {
+        String name = "Bananas";
+        Labware lw1 = EntityFactory.getTube();
+        Labware lw2 = EntityFactory.makeEmptyLabware(EntityFactory.getTubeType());
+        OperationType opType = EntityFactory.makeOperationType("opname", null);
+        List<LabwareNote> notes = List.of(new LabwareNote(1, lw1.getId(), 100, name, "Custard"));
+        when(mockLwNoteRepo.findAllByNameAndLabwareIdInAndOperationType(any(), any(), any())).thenReturn(notes);
+        assertSame(notes, service.findNamedNotesForLabwaresAndOperationType(name, List.of(lw1, lw2), opType));
+        verify(mockLwNoteRepo).findAllByNameAndLabwareIdInAndOperationType(name, Set.of(lw1.getId(), lw2.getId()), opType);
+    }
+
+    @Test
+    void testFindNamedNotesForLabwares() {
+        String name = "Bananas";
+        Labware lw1 = EntityFactory.getTube();
+        Labware lw2 = EntityFactory.makeEmptyLabware(EntityFactory.getTubeType());
+        List<LabwareNote> notes = List.of(new LabwareNote(1, lw1.getId(), 100, name, "Custard"));
+        when(mockLwNoteRepo.findAllByLabwareIdInAndName(any(), any())).thenReturn(notes);
+        assertSame(notes, service.findNamedNotesForLabwares(name, List.of(lw1, lw2)));
+        verify(mockLwNoteRepo).findAllByLabwareIdInAndName(Set.of(lw1.getId(), lw2.getId()), name);
+    }
+
+    @Test
+    void testFindLabwareIdsWithSpecificNote() {
+        String name = "Bananas", value="Custard";
+        OperationType opType = EntityFactory.makeOperationType("opname", null);
+        List<LabwareNote> notes = List.of(
+                new LabwareNote(1, 10, 100, name, value),
+                new LabwareNote(2, 11, 101, name, value)
+        );
+        when(mockLwNoteRepo.findAllByNameAndValueAndOperationType(any(), any(), any())).thenReturn(notes);
+        assertThat(service.findLabwareIdsWithSpecificNote(name, value, opType)).containsExactlyInAnyOrder(10,11);
+        verify(mockLwNoteRepo).findAllByNameAndValueAndOperationType(name, value, opType);
+    }
+
+    @Test
     void testFindNoteValuesForLabware_single() {
         Labware lw = EntityFactory.getTube();
         String name = "Bananas";
