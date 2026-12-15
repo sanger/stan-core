@@ -85,6 +85,11 @@ public class FieldValidation {
     }
 
     @Bean
+    public Validator<String> tissueAdhesionBarcodeValidator() {
+        return new StringValidator("Tissue adhesion slide barcode", 8, 8, CharacterType.DIGIT);
+    }
+
+    @Bean
     public Validator<String> replicateValidator() {
         Set<CharacterType> charTypes = EnumSet.of(CharacterType.ALPHA, CharacterType.DIGIT,
                 CharacterType.UNDERSCORE, CharacterType.FULL_STOP, CharacterType.HYPHEN);
@@ -434,9 +439,9 @@ public class FieldValidation {
     }
 
     @Bean
-    public Validator<String> xeniumLotValidator() {
+    public Validator<String> slideLotValidator() {
         Set<CharacterType> charTypes = EnumSet.of(CharacterType.ALPHA, CharacterType.DIGIT, CharacterType.HYPHEN);
-        return new StringValidator("Xenium lot", 6, 10, charTypes);
+        return new StringValidator("Slide lot", 6, 10, charTypes);
     }
 
     @Bean

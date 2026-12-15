@@ -444,6 +444,8 @@ input SectionRegisterLabware {
     preBarcode: String
     """The lot number of the labware, if any."""
     lot: String
+    """The costing for the labware, if any."""
+    costing: SlideCosting
     """The contents of the labware (new sections)."""
     contents: [SectionRegisterContent!]!
 }
