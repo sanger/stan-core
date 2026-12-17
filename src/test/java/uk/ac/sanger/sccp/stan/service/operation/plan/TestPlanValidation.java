@@ -44,6 +44,8 @@ public class TestPlanValidation {
     @Mock
     private Validator<String> mockXeniumValidator;
     @Mock
+    private Validator<String> mockTissueAdhesionBarcodeValidator;
+    @Mock
     private Validator<String> mockLotValidator;
     @Mock
     private Sanitiser<String> mockThicknessSanitiser;
@@ -62,7 +64,8 @@ public class TestPlanValidation {
 
     private PlanValidationImp makeValidation(PlanRequest request) {
         return spy(new PlanValidationImp(request, mockLabwareRepo, mockLabwareTypeRepo,
-                mockOpTypeRepo, mockVisiumValidator, mockXeniumValidator, mockLotValidator, mockThicknessSanitiser));
+                mockOpTypeRepo, mockVisiumValidator, mockXeniumValidator, mockTissueAdhesionBarcodeValidator,
+                mockLotValidator, mockThicknessSanitiser));
     }
 
     @Test
@@ -120,20 +123,24 @@ public class TestPlanValidation {
     }
 
     @ParameterizedTest
-    @CsvSource({",false,false,",
-                "bc,false,true,",
-                "bc,false,false,Unexpected barcode supplied for new labware of type visium.",
-                ",false,true,No barcode supplied for new labware of type visium.",
-                "bc*,false,true,Bad barcode: bc*",
-                "bc*,true,true,Bad barcode: bc*"})
-    public void testValidatePrebarcode(String barcode, boolean xenium, boolean prebarcoded,
+    @CsvSource({",visium,false,",
+                "bc,visium,true,",
+                "bc,visium,false,Unexpected barcode supplied for new labware of type visium.",
+                ",visium,true,No barcode supplied for new labware of type visium.",
+                "bc*,visium,true,Bad barcode: bc*",
+                "bc*,xenium,true,Bad barcode: bc*",
+                "bc*,tissue adhesion slide,true,Bad barcode: bc*",
+    })
+    public void testValidatePrebarcode(String barcode, String ltName, boolean prebarcoded,
                                        String expectedProblem) {
         var val = makeValidation(new PlanRequest());
         LabwareType lt = new LabwareType();
-        lt.setName(xenium ? "xenium" : "visium");
+        lt.setName(ltName);
         lt.setPrebarcoded(prebarcoded);
         boolean gotBarcode = !nullOrEmpty(barcode);
-        Validator<String> bcval = (xenium ? mockXeniumValidator : mockVisiumValidator);
+        boolean xenium = ltName.equalsIgnoreCase("xenium");
+        boolean tas = ltName.equalsIgnoreCase("tissue adhesion slide");
+        Validator<String> bcval = (xenium ? mockXeniumValidator : tas ? mockTissueAdhesionBarcodeValidator : mockVisiumValidator);
         if (prebarcoded && gotBarcode) {
             when(bcval.validate(anyString(), any())).then(invocation -> {
                 String bc = invocation.getArgument(0);
