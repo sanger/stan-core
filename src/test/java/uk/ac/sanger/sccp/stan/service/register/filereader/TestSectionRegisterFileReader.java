@@ -127,7 +127,7 @@ class TestSectionRegisterFileReader extends BaseTestFileReader {
     @Test
     void testIndexColumns() {
         Row row = mockRow("mandatory nonsense", "work number", "slide type", "external slide id", "xenium barcode",
-                "xenium lot",
+                "slide lot", "slide costing",
                 "section address", "fixative", "embedding medium", "donor id", "life stage",
                 "species", "cell class", "bio risk", "humfre", "tissue type", "spatial location", "replicate number",
                 "section external id", "section number", "section thickness", "date sectioned", "if bla bla bla position", null, "");
@@ -353,6 +353,50 @@ class TestSectionRegisterFileReader extends BaseTestFileReader {
         SectionRegisterLabware srl = reader.createRequestLabware(problems, rows);
         assertThat(problems).isEmpty();
         assertEquals(srl, new SectionRegisterLabware("X1", "Bowl", srcs));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints={0,1,2})
+    void testCreateRequestLabware_extra(int testIndex) {
+        String costing1 = "Sgp";
+        String costing2 = "SGP";
+        String expectedProblem = null;
+        SlideCosting expectedCosting = SlideCosting.SGP;
+        switch (testIndex) {
+            case 1 -> {
+                costing1 = costing2 = "Bananas";
+                expectedCosting = null;
+                expectedProblem = "Unexpected value given for costing: \"Bananas\"";
+            }
+            case 2 -> {
+                costing2 = "faculty";
+                expectedProblem = "Multiple different costings specified for external ID X1.";
+            }
+        }
+        List<Map<Column, Object>> rows = List.of(
+                rowMap("X1", "Tissue adhesion slide"),
+                rowMap("X1", "Tissue adhesion slide"),
+                rowMap("X1", "Tissue adhesion slide")
+        );
+        rows.get(0).put(Column.Costing, costing1);
+        rows.get(1).put(Column.Costing, costing2);
+        rows.get(1).put(Column.Lot, "4-9738A");
+        List<SectionRegisterContent> srcs = List.of(
+                new SectionRegisterContent("d1", LifeStage.adult, Species.HUMAN_NAME),
+                new SectionRegisterContent("d2", LifeStage.adult, Species.HUMAN_NAME),
+                new SectionRegisterContent("d3", LifeStage.adult, Species.HUMAN_NAME)
+        );
+        var srcIter = srcs.iterator();
+        for (var row : rows) {
+            doReturn(srcIter.next()).when(reader).createRequestContent(any(), same(row));
+        }
+        final List<String> problems = new ArrayList<>(1);
+        SectionRegisterLabware srl = reader.createRequestLabware(problems, rows);
+        assertProblem(problems, expectedProblem);
+        SectionRegisterLabware expectedSrl = new SectionRegisterLabware("X1", "Tissue adhesion slide", srcs);
+        expectedSrl.setLot("4-9738A");
+        expectedSrl.setCosting(expectedCosting);
+        assertEquals(expectedSrl, srl);
     }
 
     @ParameterizedTest

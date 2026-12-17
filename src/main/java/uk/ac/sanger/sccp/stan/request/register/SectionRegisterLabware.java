@@ -1,5 +1,6 @@
 package uk.ac.sanger.sccp.stan.request.register;
 
+import uk.ac.sanger.sccp.stan.model.SlideCosting;
 import uk.ac.sanger.sccp.utils.BasicUtils;
 
 import java.util.*;
@@ -15,6 +16,7 @@ public class SectionRegisterLabware {
     private String preBarcode;
     private String labwareType;
     private String lot;
+    private SlideCosting costing;
     private List<SectionRegisterContent> contents;
 
     public SectionRegisterLabware() {
@@ -59,6 +61,14 @@ public class SectionRegisterLabware {
         this.lot = lot;
     }
 
+    public SlideCosting getCosting() {
+        return this.costing;
+    }
+
+    public void setCosting(SlideCosting costing) {
+        this.costing = costing;
+    }
+
     public List<SectionRegisterContent> getContents() {
         return this.contents;
     }
@@ -76,7 +86,9 @@ public class SectionRegisterLabware {
                 && Objects.equals(this.preBarcode, that.preBarcode)
                 && Objects.equals(this.labwareType, that.labwareType)
                 && Objects.equals(this.lot, that.lot)
-                && Objects.equals(this.contents, that.contents));
+                && this.costing == that.costing
+                && Objects.equals(this.contents, that.contents)
+        );
     }
 
     @Override
@@ -91,6 +103,7 @@ public class SectionRegisterLabware {
                 .add("preBarcode", preBarcode)
                 .add("labwareType", labwareType)
                 .add("lot", lot)
+                .add("costing", costing)
                 .add("contents", contents)
                 .reprStringValues()
                 .omitNullValues()

@@ -1,5 +1,6 @@
 package uk.ac.sanger.sccp.stan.service.operation.plan;
 
+import org.jetbrains.annotations.NotNull;
 import uk.ac.sanger.sccp.stan.model.*;
 import uk.ac.sanger.sccp.stan.repo.*;
 import uk.ac.sanger.sccp.stan.request.plan.*;
@@ -18,14 +19,15 @@ import static uk.ac.sanger.sccp.utils.BasicUtils.*;
  * @author dr6
  */
 public class PlanValidationImp implements PlanValidation {
+    static final String TISSUE_ADH_LW_TYPE_UC = "TISSUE ADHESION SLIDE";
     static final Set<String> LOT_AND_COSTING_LW_TYPES_UC = Set.of(
-            "VISIUM TO", "VISIUM LP", "VISIUM ADH", "XENIUM"
+            "VISIUM TO", "VISIUM LP", "VISIUM ADH", "XENIUM", TISSUE_ADH_LW_TYPE_UC
     );
 
     final LabwareRepo labwareRepo;
     final LabwareTypeRepo ltRepo;
     final OperationTypeRepo opTypeRepo;
-    final Validator<String> visiumBarcodeValidator, xeniumBarcodeValidator;
+    final Validator<String> visiumBarcodeValidator, xeniumBarcodeValidator, tissueAdhesionBarcodeValidator;
 
     final Validator<String> lotValidator;
     final Sanitiser<String> thicknessSanitiser;
@@ -35,7 +37,9 @@ public class PlanValidationImp implements PlanValidation {
 
     public PlanValidationImp(PlanRequest request, LabwareRepo labwareRepo, LabwareTypeRepo ltRepo,
                              OperationTypeRepo opTypeRepo, Validator<String> visiumBarcodeValidator,
-                             Validator<String> xeniumBarcodeValidator, Validator<String> lotValidator,
+                             Validator<String> xeniumBarcodeValidator,
+                             Validator<String> tissueAdhesionBarcodeValidator,
+                             Validator<String> lotValidator,
                              Sanitiser<String> thicknessSanitiser) {
         this.labwareRepo = labwareRepo;
         this.ltRepo = ltRepo;
@@ -43,6 +47,7 @@ public class PlanValidationImp implements PlanValidation {
         this.request = request;
         this.visiumBarcodeValidator = visiumBarcodeValidator;
         this.xeniumBarcodeValidator = xeniumBarcodeValidator;
+        this.tissueAdhesionBarcodeValidator = tissueAdhesionBarcodeValidator;
         this.lotValidator = lotValidator;
         this.thicknessSanitiser = thicknessSanitiser;
     }
@@ -164,7 +169,9 @@ public class PlanValidationImp implements PlanValidation {
         } else if (!lt.isPrebarcoded()) {
             addProblem("Unexpected barcode supplied for new labware of type "+lt.getName()+".");
         } else {
-            Validator<String> val = lt.isXenium() ? xeniumBarcodeValidator : visiumBarcodeValidator;
+            Validator<String> val = lt.isXenium() ? xeniumBarcodeValidator :
+                    lt.getName().equalsIgnoreCase(TISSUE_ADH_LW_TYPE_UC) ? tissueAdhesionBarcodeValidator :
+                    visiumBarcodeValidator;
             val.validate(barcode, this::addProblem);
         }
     }
@@ -293,7 +300,8 @@ public class PlanValidationImp implements PlanValidation {
 
     }
 
-    public boolean expectLotAndCosting(LabwareType lt) {
+    /** Does the given non-null labware type expect a lot number and costing? */
+    public boolean expectLotAndCosting(@NotNull LabwareType lt) {
         return LOT_AND_COSTING_LW_TYPES_UC.contains(lt.getName().toUpperCase());
     }
 

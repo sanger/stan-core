@@ -48,13 +48,14 @@ public class TestSectionRegisterValidation {
     @Mock private BioStateRepo mockBioStateRepo;
     @Mock private TissueRepo mockTissueRepo;
     @Mock private CellClassRepo mockCellClassRepo;
-    @Mock private Validator<String> mockExternalBarcodeValidation;
-    @Mock private Validator<String> mockDonorNameValidation;
-    @Mock private Validator<String> mockExternalNameValidation;
+    @Mock private Validator<String> mockExternalBarcodeValidator;
+    @Mock private Validator<String> mockDonorNameValidator;
+    @Mock private Validator<String> mockExternalNameValidator;
     @Mock private Validator<String> mockReplicateValidator;
-    @Mock private Validator<String> mockVisiumLpBarcodeValidation;
+    @Mock private Validator<String> mockVisiumLpBarcodeValidator;
     @Mock private Validator<String> mockXeniumBarcodeValidator;
-    @Mock private Validator<String> mockXeniumLotValidator;
+    @Mock private Validator<String> mockTissueAdhesionBarcodeValidator;
+    @Mock private Validator<String> mockSlideLotValidator;
     @Mock private Validator<String> mockSectionValidator;
     private Sanitiser<String> thicknessSanisiser;
     @Mock private SlotRegionService mockSlotRegionService;
@@ -99,24 +100,27 @@ public class TestSectionRegisterValidation {
                 mockHmdmcRepo, mockTissueTypeRepo, mockFixativeRepo, mockCellClassRepo, mockMediumRepo, mockTissueRepo,
                 mockBioStateRepo,
                 mockSlotRegionService, mockBioRiskService, mockWorkService,
-                mockExternalBarcodeValidation, mockDonorNameValidation, mockExternalNameValidation,
-                mockReplicateValidator, mockVisiumLpBarcodeValidation, mockXeniumBarcodeValidator, mockXeniumLotValidator,
+                mockExternalBarcodeValidator, mockDonorNameValidator, mockExternalNameValidator,
+                mockReplicateValidator, mockVisiumLpBarcodeValidator, mockXeniumBarcodeValidator,
+                mockTissueAdhesionBarcodeValidator, mockSlideLotValidator,
                 mockSectionValidator,
                 thicknessSanisiser));
     }
 
     private void mockValidator(Validator<String> validator) {
         final String desc;
-        if (validator==mockDonorNameValidation) {
+        if (validator== mockDonorNameValidator) {
             desc = "Bad donor name: ";
-        } else if (validator==mockExternalBarcodeValidation) {
+        } else if (validator== mockExternalBarcodeValidator) {
             desc = "Bad external barcode: ";
-        } else if (validator==mockExternalNameValidation) {
+        } else if (validator== mockExternalNameValidator) {
             desc = "Bad external name: ";
-        } else if (validator==mockVisiumLpBarcodeValidation) {
+        } else if (validator== mockVisiumLpBarcodeValidator) {
             desc = "Bad visium barcode: ";
         } else if (validator==mockXeniumBarcodeValidator) {
             desc = "Bad xenium barcode: ";
+        } else if (validator == mockTissueAdhesionBarcodeValidator) {
+            desc = "Bad TAS barcode: ";
         } else if (validator==mockReplicateValidator) {
             desc = "Bad replicate: ";
         } else {
@@ -221,7 +225,7 @@ public class TestSectionRegisterValidation {
         Collection<Species> species = objToCollection(existingSpeciesObj);
         when(mockSpeciesRepo.findAllByNameIn(any())).then(findAllAnswer(species, Species::getName));
 
-        mockValidator(mockDonorNameValidation);
+        mockValidator(mockDonorNameValidator);
 
         var validation = makeValidation(requestObj);
 
@@ -403,9 +407,10 @@ public class TestSectionRegisterValidation {
                 reqIter.next().setPreBarcode(pb);
             }
         }
-        mockValidator(mockExternalBarcodeValidation);
-        mockValidator(mockVisiumLpBarcodeValidation);
+        mockValidator(mockExternalBarcodeValidator);
+        mockValidator(mockVisiumLpBarcodeValidator);
         mockValidator(mockXeniumBarcodeValidator);
+        mockValidator(mockTissueAdhesionBarcodeValidator);
 
         SectionRegisterValidation validation = makeValidation(request);
         validation.validateBarcodes(lwTypes);
@@ -428,6 +433,7 @@ public class TestSectionRegisterValidation {
                 {List.of("!Alpha"), null, "Visium LP", List.of("Bad visium barcode: !Alpha")},
                 {List.of("Alpha"), List.of("!Beta"), "Visium LP", List.of("Bad visium barcode: !Beta")},
                 {List.of("Alpha"), List.of("!Beta"), "Xenium", List.of("Bad xenium barcode: !Beta")},
+                {List.of("Alpha"), List.of("!Beta"), "Tissue adhesion slide", List.of("Bad TAS barcode: !Beta")},
                 {List.of("Alpha", "Beta", "ALPHA"), null, "lt", List.of("Repeated barcode: [ALPHA]")},
                 {List.of("Alpha", "Beta", "Gamma", "Delta", "Epsilon"), List.of("Alpha", "Alaska", "", "Beta", "ALASKA"), "xenium",
                         List.of("Entries referring to the same labware should have the same external slide ID and the " +
@@ -448,7 +454,7 @@ public class TestSectionRegisterValidation {
         String[] expected = {
                 "ALPHA", "BETA", null, null, null, "!GAMMA",
         };
-        mockValidator(mockXeniumLotValidator);
+        mockValidator(mockSlideLotValidator);
         List<SectionRegisterLabware> srls = Arrays.stream(inputs).map(lot -> {
             SectionRegisterLabware srl = new SectionRegisterLabware();
             srl.setLot(lot);
@@ -493,7 +499,7 @@ public class TestSectionRegisterValidation {
         when(mockMediumRepo.findAllByNameIn(any())).then(findAllAnswer(testData.mediums, Medium::getName));
         when(mockTissueRepo.findAllByExternalNameIn(any())).then(findAllAnswer(testData.existingTissues, Tissue::getExternalName));
         when(mockCellClassRepo.findAllByNameIn(any())).then(findAllAnswer(testData.cellClasses, CellClass::getName));
-        mockValidator(mockExternalNameValidation);
+        mockValidator(mockExternalNameValidator);
         mockValidator(mockReplicateValidator);
 
         UCMap<Donor> donorMap = UCMap.from(coalesce(testData.donors, List.of()), Donor::getDonorName);

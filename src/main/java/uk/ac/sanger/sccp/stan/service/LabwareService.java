@@ -24,7 +24,7 @@ public class LabwareService {
 
     private static final Set<String> UC_CUSTOM_LT_NAMES = Set.of(LabwareType.XENIUM_NAME.toUpperCase(),
             LabwareType.CASSETTE_NAME.toUpperCase(), LabwareType.PROVIASETTE_NAME.toUpperCase(),
-            "SUPERFROST PLUS SLIDE", "SCHOTT NEXTERION SLIDE H");
+            "SUPERFROST PLUS SLIDE", "SCHOTT NEXTERION SLIDE H", "TISSUE ADHESION SLIDE");
 
     private final LabwareRepo labwareRepo;
     private final SlotRepo slotRepo;

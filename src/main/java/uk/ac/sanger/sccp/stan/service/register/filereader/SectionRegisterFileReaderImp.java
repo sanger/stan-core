@@ -3,6 +3,7 @@ package uk.ac.sanger.sccp.stan.service.register.filereader;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.springframework.stereotype.Service;
+import uk.ac.sanger.sccp.stan.model.SlideCosting;
 import uk.ac.sanger.sccp.stan.request.register.*;
 import uk.ac.sanger.sccp.stan.service.ValidationException;
 import uk.ac.sanger.sccp.stan.service.register.filereader.SectionRegisterFileReader.Column;
@@ -14,6 +15,7 @@ import java.util.*;
 
 import static java.util.stream.Collectors.toList;
 import static uk.ac.sanger.sccp.utils.BasicUtils.nullOrEmpty;
+import static uk.ac.sanger.sccp.utils.BasicUtils.repr;
 
 /**
  * @author dr6
@@ -80,10 +82,21 @@ public class SectionRegisterFileReaderImp extends BaseRegisterFileReader<Section
                 () -> problems.add("Multiple different prebarcodes specified for external ID "+externalName+"."));
         String lot = getUniqueString(group.stream().map(row -> (String) row.get(Column.Lot)),
                 () -> problems.add("Multiple different lots specified for external ID "+externalName+"."));
+        String costing = getUniqueString(group.stream().map(row -> (String) row.get(Column.Costing)),
+                () -> problems.add("Multiple different costings specified for external ID "+externalName+"."));
         if (lwType==null) {
             problems.add("No labware type specified for external ID "+externalName+".");
         } else if (lwType.equalsIgnoreCase("xenium") && nullOrEmpty(prebarcode)) {
             problems.add("A prebarcode is expected for Xenium labware.");
+        }
+        SlideCosting slideCosting = null;
+        if (costing != null) {
+            Optional<SlideCosting> optCosting = SlideCosting.optForName(costing);
+            if (optCosting.isPresent()) {
+                slideCosting = optCosting.get();
+            } else {
+                problems.add("Unexpected value given for costing: "+repr(costing));
+            }
         }
 
         List<SectionRegisterContent> srcs = group.stream()
@@ -93,6 +106,7 @@ public class SectionRegisterFileReaderImp extends BaseRegisterFileReader<Section
         final SectionRegisterLabware srl = new SectionRegisterLabware(externalName, lwType, srcs);
         srl.setPreBarcode(prebarcode);
         srl.setLot(lot);
+        srl.setCosting(slideCosting);
         return srl;
     }
 

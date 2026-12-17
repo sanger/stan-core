@@ -343,6 +343,7 @@ public class TestSectionRegisterService {
                 .map(lw -> new SectionRegisterLabware(lw.getExternalBarcode(), lt.getName(), null))
                 .toArray(SectionRegisterLabware[]::new);
         srls[0].setLot("1-2345A");
+        srls[1].setCosting(SlideCosting.SGP);
         UCMap<Sample> sampleMap = UCMap.from(sam -> sam.getTissue().getExternalName(), EntityFactory.getSample());
         UCMap<SlotRegion> regionMap = UCMap.from(SlotRegion::getName, EntityFactory.getSlotRegion());
         SectionRegisterRequest request = new SectionRegisterRequest(Arrays.asList(srls), "SGP1");
@@ -365,7 +366,8 @@ public class TestSectionRegisterService {
             verify(regService).createSamplePositions(srls[i], lw, ops[i].getId(), sampleMap, regionMap);
             verify(regService).linkBioRisks(srls[i], ops[i].getId(), sampleMap, riskMap);
         }
-        verify(mockLwNoteRepo).saveAll(List.of(new LabwareNote(null, labware[0].getId(), operations.getFirst().getId(), "lot", "1-2345A")));
+        verify(mockLwNoteRepo).saveAll(List.of(new LabwareNote(null, labware[0].getId(), operations.getFirst().getId(), "lot", "1-2345A"),
+                new LabwareNote(null, labware[1].getId(), operations.get(1).getId(), "costing", "SGP")));
         verify(mockWorkService).link(work, operations);
         assertThat(operations).containsExactly(ops);
     }

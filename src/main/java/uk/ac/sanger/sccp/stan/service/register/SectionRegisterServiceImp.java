@@ -236,6 +236,10 @@ public class SectionRegisterServiceImp implements IRegisterService<SectionRegist
                 LabwareNote note = new LabwareNote(null, lw.getId(), op.getId(), "lot", srl.getLot());
                 notes.add(note);
             }
+            if (srl.getCosting() != null) {
+                LabwareNote note = new LabwareNote(null, lw.getId(), op.getId(), "costing", srl.getCosting().name());
+                notes.add(note);
+            }
         }
         if (!notes.isEmpty()) {
             lwNoteRepo.saveAll(notes);
