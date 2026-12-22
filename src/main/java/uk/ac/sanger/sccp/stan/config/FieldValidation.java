@@ -90,6 +90,11 @@ public class FieldValidation {
     }
 
     @Bean
+    public Validator<String> schottBarcodeValidator() {
+        return new StringValidator("Schott Nexterion slide H barcode", 8, 8, CharacterType.DIGIT);
+    }
+
+    @Bean
     public Validator<String> replicateValidator() {
         Set<CharacterType> charTypes = EnumSet.of(CharacterType.ALPHA, CharacterType.DIGIT,
                 CharacterType.UNDERSCORE, CharacterType.FULL_STOP, CharacterType.HYPHEN);

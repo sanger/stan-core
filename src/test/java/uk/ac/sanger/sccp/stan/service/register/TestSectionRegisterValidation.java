@@ -30,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static uk.ac.sanger.sccp.stan.EntityFactory.objToCollection;
 import static uk.ac.sanger.sccp.stan.Matchers.assertProblem;
+import static uk.ac.sanger.sccp.stan.Matchers.genericMock;
 import static uk.ac.sanger.sccp.utils.BasicUtils.*;
 
 /**
@@ -48,13 +49,11 @@ public class TestSectionRegisterValidation {
     @Mock private BioStateRepo mockBioStateRepo;
     @Mock private TissueRepo mockTissueRepo;
     @Mock private CellClassRepo mockCellClassRepo;
+    @Mock private BarcodeValidatorChooser mockBcValChooser;
     @Mock private Validator<String> mockExternalBarcodeValidator;
     @Mock private Validator<String> mockDonorNameValidator;
     @Mock private Validator<String> mockExternalNameValidator;
     @Mock private Validator<String> mockReplicateValidator;
-    @Mock private Validator<String> mockVisiumLpBarcodeValidator;
-    @Mock private Validator<String> mockXeniumBarcodeValidator;
-    @Mock private Validator<String> mockTissueAdhesionBarcodeValidator;
     @Mock private Validator<String> mockSlideLotValidator;
     @Mock private Validator<String> mockSectionValidator;
     private Sanitiser<String> thicknessSanisiser;
@@ -100,32 +99,29 @@ public class TestSectionRegisterValidation {
                 mockHmdmcRepo, mockTissueTypeRepo, mockFixativeRepo, mockCellClassRepo, mockMediumRepo, mockTissueRepo,
                 mockBioStateRepo,
                 mockSlotRegionService, mockBioRiskService, mockWorkService,
-                mockExternalBarcodeValidator, mockDonorNameValidator, mockExternalNameValidator,
-                mockReplicateValidator, mockVisiumLpBarcodeValidator, mockXeniumBarcodeValidator,
-                mockTissueAdhesionBarcodeValidator, mockSlideLotValidator,
+                mockExternalBarcodeValidator, mockBcValChooser, mockDonorNameValidator, mockExternalNameValidator,
+                mockReplicateValidator, mockSlideLotValidator,
                 mockSectionValidator,
                 thicknessSanisiser));
     }
 
     private void mockValidator(Validator<String> validator) {
         final String desc;
-        if (validator== mockDonorNameValidator) {
+        if (validator == mockDonorNameValidator) {
             desc = "Bad donor name: ";
-        } else if (validator== mockExternalBarcodeValidator) {
+        } else if (validator == mockExternalBarcodeValidator) {
             desc = "Bad external barcode: ";
-        } else if (validator== mockExternalNameValidator) {
+        } else if (validator == mockExternalNameValidator) {
             desc = "Bad external name: ";
-        } else if (validator== mockVisiumLpBarcodeValidator) {
-            desc = "Bad visium barcode: ";
-        } else if (validator==mockXeniumBarcodeValidator) {
-            desc = "Bad xenium barcode: ";
-        } else if (validator == mockTissueAdhesionBarcodeValidator) {
-            desc = "Bad TAS barcode: ";
-        } else if (validator==mockReplicateValidator) {
+        } else if (validator == mockReplicateValidator) {
             desc = "Bad replicate: ";
         } else {
             desc = "Bad string: ";
         }
+        mockValidator(validator, desc);
+    }
+
+    private void mockValidator(Validator<String> validator, String desc) {
         when(validator.validate(any(), any())).then(invocation -> {
             String name = invocation.getArgument(0);
             if (name.startsWith("!")) {
@@ -394,6 +390,7 @@ public class TestSectionRegisterValidation {
                         lt1, lts)
         );
     }
+
     @ParameterizedTest
     @MethodSource("validateBarcodesArgs")
     public void testValidateBarcodes(List<String> xbs, List<String> pbs, String ltName, List<String> expectedProblems,
@@ -408,9 +405,9 @@ public class TestSectionRegisterValidation {
             }
         }
         mockValidator(mockExternalBarcodeValidator);
-        mockValidator(mockVisiumLpBarcodeValidator);
-        mockValidator(mockXeniumBarcodeValidator);
-        mockValidator(mockTissueAdhesionBarcodeValidator);
+        Validator<String> mockBcVal = genericMock(Validator.class);
+        when(mockBcValChooser.validator(ltName)).thenReturn(mockBcVal);
+        mockValidator(mockBcVal, "Bad external barcode: ");
 
         SectionRegisterValidation validation = makeValidation(request);
         validation.validateBarcodes(lwTypes);
@@ -430,10 +427,10 @@ public class TestSectionRegisterValidation {
                 {List.of("!Bad"), null, "lt", List.of("Bad external barcode: !Bad")},
                 {List.of(""), null, "lt",List.of("Missing external barcode.")},
                 {List.of("Alpha"), List.of("Beta"), "lt", List.of("Prebarcode not expected for labware type lt.")},
-                {List.of("!Alpha"), null, "Visium LP", List.of("Bad visium barcode: !Alpha")},
-                {List.of("Alpha"), List.of("!Beta"), "Visium LP", List.of("Bad visium barcode: !Beta")},
-                {List.of("Alpha"), List.of("!Beta"), "Xenium", List.of("Bad xenium barcode: !Beta")},
-                {List.of("Alpha"), List.of("!Beta"), "Tissue adhesion slide", List.of("Bad TAS barcode: !Beta")},
+                {List.of("!Alpha"), null, "Visium LP", List.of("Bad external barcode: !Alpha")},
+                {List.of("Alpha"), List.of("!Beta"), "Visium LP", List.of("Bad external barcode: !Beta")},
+                {List.of("Alpha"), List.of("!Beta"), "Xenium", List.of("Bad external barcode: !Beta")},
+                {List.of("Alpha"), List.of("!Beta"), "Tissue adhesion slide", List.of("Bad external barcode: !Beta")},
                 {List.of("Alpha", "Beta", "ALPHA"), null, "lt", List.of("Repeated barcode: [ALPHA]")},
                 {List.of("Alpha", "Beta", "Gamma", "Delta", "Epsilon"), List.of("Alpha", "Alaska", "", "Beta", "ALASKA"), "xenium",
                         List.of("Entries referring to the same labware should have the same external slide ID and the " +

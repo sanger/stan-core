@@ -3,6 +3,7 @@ package uk.ac.sanger.sccp.stan.service.operation.plan;
 import org.junit.jupiter.api.Test;
 import uk.ac.sanger.sccp.stan.repo.*;
 import uk.ac.sanger.sccp.stan.request.plan.PlanRequest;
+import uk.ac.sanger.sccp.stan.service.BarcodeValidatorChooser;
 import uk.ac.sanger.sccp.stan.service.Validator;
 import uk.ac.sanger.sccp.stan.service.sanitiser.Sanitiser;
 
@@ -22,14 +23,11 @@ public class TestPlanValidationFactory {
         LabwareRepo lwRepo = mock(LabwareRepo.class);
         LabwareTypeRepo ltRepo = mock(LabwareTypeRepo.class);
         OperationTypeRepo opTypeRepo = mock(OperationTypeRepo.class);
-        Validator<String> mockVisiumValidator = genericMock(Validator.class);
+        BarcodeValidatorChooser mockBcValChooser = mock(BarcodeValidatorChooser.class);
         Validator<String> mockLotValidator = genericMock(Validator.class);
-        Validator<String> mockXeniumValidator = genericMock(Validator.class);
-        Validator<String> mockTissueAdhesionBarcodeValidator = genericMock(Validator.class);
         Sanitiser<String> mockThicknessSanitiser = genericMock(Sanitiser.class);
         PlanValidationFactory factory = new PlanValidationFactory(lwRepo, ltRepo, opTypeRepo,
-                mockVisiumValidator, mockXeniumValidator, mockTissueAdhesionBarcodeValidator,
-                mockLotValidator, mockThicknessSanitiser);
+                mockBcValChooser, mockLotValidator, mockThicknessSanitiser);
         PlanRequest request = new PlanRequest();
         PlanValidation validation = factory.createPlanValidation(request);
         assertThat(validation).isInstanceOf(PlanValidationImp.class);
@@ -39,9 +37,7 @@ public class TestPlanValidationFactory {
         assertSame(validationImp.opTypeRepo, opTypeRepo);
         assertSame(validationImp.request, request);
         assertNotNull(validationImp.problems);
-        assertSame(validationImp.visiumBarcodeValidator, mockVisiumValidator);
-        assertSame(validationImp.xeniumBarcodeValidator, mockXeniumValidator);
-        assertSame(validationImp.tissueAdhesionBarcodeValidator, mockTissueAdhesionBarcodeValidator);
+        assertSame(validationImp.barcodeValidatorChooser, mockBcValChooser);
         assertSame(validationImp.lotValidator, mockLotValidator);
         assertSame(validationImp.thicknessSanitiser, mockThicknessSanitiser);
     }
