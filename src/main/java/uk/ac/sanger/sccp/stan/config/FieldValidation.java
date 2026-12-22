@@ -441,7 +441,8 @@ public class FieldValidation {
     @Bean
     public Validator<String> slideLotValidator() {
         Set<CharacterType> charTypes = EnumSet.of(CharacterType.ALPHA, CharacterType.DIGIT, CharacterType.HYPHEN);
-        return new StringValidator("Slide lot", 6, 10, charTypes);
+        return new StringValidator("Slide lot", 6, 10, charTypes, false,
+                Pattern.compile("\\d-\\d{4,7}[A-Z]", Pattern.CASE_INSENSITIVE));
     }
 
     @Bean
