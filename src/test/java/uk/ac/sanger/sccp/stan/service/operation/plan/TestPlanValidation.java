@@ -9,6 +9,7 @@ import uk.ac.sanger.sccp.stan.EntityFactory;
 import uk.ac.sanger.sccp.stan.model.*;
 import uk.ac.sanger.sccp.stan.repo.*;
 import uk.ac.sanger.sccp.stan.request.plan.*;
+import uk.ac.sanger.sccp.stan.service.BarcodeValidatorChooser;
 import uk.ac.sanger.sccp.stan.service.Validator;
 import uk.ac.sanger.sccp.stan.service.sanitiser.Sanitiser;
 import uk.ac.sanger.sccp.utils.UCMap;
@@ -24,8 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.Mockito.*;
 import static uk.ac.sanger.sccp.stan.EntityFactory.nullableObjToList;
-import static uk.ac.sanger.sccp.stan.Matchers.assertProblem;
-import static uk.ac.sanger.sccp.stan.Matchers.eqCi;
+import static uk.ac.sanger.sccp.stan.Matchers.*;
 import static uk.ac.sanger.sccp.utils.BasicUtils.nullOrEmpty;
 
 /**
@@ -40,11 +40,7 @@ public class TestPlanValidation {
     @Mock
     private OperationTypeRepo mockOpTypeRepo;
     @Mock
-    private Validator<String> mockVisiumValidator;
-    @Mock
-    private Validator<String> mockXeniumValidator;
-    @Mock
-    private Validator<String> mockTissueAdhesionBarcodeValidator;
+    private BarcodeValidatorChooser mockBarcodeValidatorChooser;
     @Mock
     private Validator<String> mockLotValidator;
     @Mock
@@ -64,8 +60,7 @@ public class TestPlanValidation {
 
     private PlanValidationImp makeValidation(PlanRequest request) {
         return spy(new PlanValidationImp(request, mockLabwareRepo, mockLabwareTypeRepo,
-                mockOpTypeRepo, mockVisiumValidator, mockXeniumValidator, mockTissueAdhesionBarcodeValidator,
-                mockLotValidator, mockThicknessSanitiser));
+                mockOpTypeRepo, mockBarcodeValidatorChooser, mockLotValidator, mockThicknessSanitiser));
     }
 
     @Test
@@ -138,9 +133,8 @@ public class TestPlanValidation {
         lt.setName(ltName);
         lt.setPrebarcoded(prebarcoded);
         boolean gotBarcode = !nullOrEmpty(barcode);
-        boolean xenium = ltName.equalsIgnoreCase("xenium");
-        boolean tas = ltName.equalsIgnoreCase("tissue adhesion slide");
-        Validator<String> bcval = (xenium ? mockXeniumValidator : tas ? mockTissueAdhesionBarcodeValidator : mockVisiumValidator);
+        Validator<String> bcval = genericMock(Validator.class);
+        when(mockBarcodeValidatorChooser.validator(ltName)).thenReturn(bcval);
         if (prebarcoded && gotBarcode) {
             when(bcval.validate(anyString(), any())).then(invocation -> {
                 String bc = invocation.getArgument(0);
@@ -160,6 +154,7 @@ public class TestPlanValidation {
             assertThat(val.problems).containsOnly(expectedProblem);
         }
         if (prebarcoded && gotBarcode) {
+            verify(mockBarcodeValidatorChooser).validator(ltName);
             verify(bcval).validate(eq(barcode), any());
         }
     }

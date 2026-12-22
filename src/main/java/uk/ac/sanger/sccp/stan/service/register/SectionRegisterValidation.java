@@ -39,11 +39,9 @@ public class SectionRegisterValidation {
     private final BioRiskService bioRiskService;
     private final WorkService workService;
     private final Validator<String> externalBarcodeValidator;
+    private final BarcodeValidatorChooser barcodeValidatorChooser;
     private final Validator<String> donorNameValidator;
     private final Validator<String> externalNameValidator;
-    private final Validator<String> visiumLpBarcodeValidator;
-    private final Validator<String> xeniumBarcodeValidator;
-    private final Validator<String> tissueAdhesionBarcodeValidator;
     private final Validator<String> replicateValidator;
     private final Validator<String> slideLotValidator;
     private final Validator<String> sectionValidator;
@@ -56,10 +54,9 @@ public class SectionRegisterValidation {
                                      TissueTypeRepo tissueTypeRepo, FixativeRepo fixativeRepo, CellClassRepo cellClassRepo,
                                      MediumRepo mediumRepo, TissueRepo tissueRepo, BioStateRepo bioStateRepo,
                                      SlotRegionService slotRegionService, BioRiskService bioRiskService, WorkService workService,
-                                     Validator<String> externalBarcodeValidator, Validator<String> donorNameValidator,
+                                     Validator<String> externalBarcodeValidator,
+                                     BarcodeValidatorChooser barcodeValidatorChooser, Validator<String> donorNameValidator,
                                      Validator<String> externalNameValidator, Validator<String> replicateValidator,
-                                     Validator<String> visiumLpBarcodeValidator, Validator<String> xeniumBarcodeValidator,
-                                     Validator<String> tissueAdhesionBarcodeValidator,
                                      Validator<String> slideLotValidator, Validator<String> sectionValidator,
                                      Sanitiser<String> thicknessSanitiser) {
         this.request = request;
@@ -78,12 +75,10 @@ public class SectionRegisterValidation {
         this.bioRiskService = bioRiskService;
         this.workService = workService;
         this.externalBarcodeValidator = externalBarcodeValidator;
+        this.barcodeValidatorChooser = barcodeValidatorChooser;
         this.donorNameValidator = donorNameValidator;
         this.externalNameValidator = externalNameValidator;
         this.replicateValidator = replicateValidator;
-        this.visiumLpBarcodeValidator = visiumLpBarcodeValidator;
-        this.xeniumBarcodeValidator = xeniumBarcodeValidator;
-        this.tissueAdhesionBarcodeValidator = tissueAdhesionBarcodeValidator;
         this.slideLotValidator = slideLotValidator;
         this.sectionValidator = sectionValidator;
         this.thicknessSanitiser = thicknessSanitiser;
@@ -274,18 +269,9 @@ public class SectionRegisterValidation {
                 missing = true;
                 continue;
             }
-            boolean separatePrebarcode = !(nullOrEmpty(lw.getPreBarcode()) || lw.getPreBarcode().equalsIgnoreCase(bc));
-            Validator<String> bcVal;
-            if ("Visium LP".equalsIgnoreCase(lw.getLabwareType())) {
-                bcVal = visiumLpBarcodeValidator;
-            } else if ("xenium".equalsIgnoreCase(lw.getLabwareType())) {
-                bcVal = xeniumBarcodeValidator;
-            } else if ("tissue adhesion slide".equalsIgnoreCase(lw.getLabwareType())) {
-                bcVal = tissueAdhesionBarcodeValidator;
-            } else {
-                bcVal = externalBarcodeValidator;
-            }
-
+            String pbc = lw.getPreBarcode();
+            boolean separatePrebarcode = !(nullOrEmpty(pbc) || pbc.equalsIgnoreCase(bc));
+            Validator<String> bcVal = barcodeValidatorChooser.validator(lw.getLabwareType());
             String problem = findBarcodeProblem(bc, seenBarcodes);
             if (problem!=null) {
                 bcProblem.accept(problem, bc);
@@ -294,8 +280,7 @@ public class SectionRegisterValidation {
             } else {
                 bcVal.validate(bc, this::addProblem);
             }
-            String pbc = lw.getPreBarcode();
-            if (!nullOrEmpty(pbc) && !pbc.equalsIgnoreCase(bc)) {
+            if (separatePrebarcode) {
                 problem = findBarcodeProblem(pbc, seenBarcodes);
                 if (problem!=null) {
                     bcProblem.accept(problem, pbc);
