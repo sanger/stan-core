@@ -25,9 +25,11 @@ public class TestPlanValidationFactory {
         Validator<String> mockVisiumValidator = genericMock(Validator.class);
         Validator<String> mockLotValidator = genericMock(Validator.class);
         Validator<String> mockXeniumValidator = genericMock(Validator.class);
+        Validator<String> mockTissueAdhesionBarcodeValidator = genericMock(Validator.class);
         Sanitiser<String> mockThicknessSanitiser = genericMock(Sanitiser.class);
         PlanValidationFactory factory = new PlanValidationFactory(lwRepo, ltRepo, opTypeRepo,
-                mockVisiumValidator, mockXeniumValidator, mockLotValidator, mockThicknessSanitiser);
+                mockVisiumValidator, mockXeniumValidator, mockTissueAdhesionBarcodeValidator,
+                mockLotValidator, mockThicknessSanitiser);
         PlanRequest request = new PlanRequest();
         PlanValidation validation = factory.createPlanValidation(request);
         assertThat(validation).isInstanceOf(PlanValidationImp.class);
@@ -39,6 +41,7 @@ public class TestPlanValidationFactory {
         assertNotNull(validationImp.problems);
         assertSame(validationImp.visiumBarcodeValidator, mockVisiumValidator);
         assertSame(validationImp.xeniumBarcodeValidator, mockXeniumValidator);
+        assertSame(validationImp.tissueAdhesionBarcodeValidator, mockTissueAdhesionBarcodeValidator);
         assertSame(validationImp.lotValidator, mockLotValidator);
         assertSame(validationImp.thicknessSanitiser, mockThicknessSanitiser);
     }

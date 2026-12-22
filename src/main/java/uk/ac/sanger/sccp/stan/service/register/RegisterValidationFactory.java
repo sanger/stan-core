@@ -27,13 +27,14 @@ public class RegisterValidationFactory {
     private final LabwareRepo labwareRepo;
     private final BioStateRepo bioStateRepo;
     private final CellClassRepo cellClassRepo;
-    private final Validator<String> donorNameValidation;
-    private final Validator<String> externalNameValidation;
-    private final Validator<String> externalBarcodeValidation;
-    private final Validator<String> visiumLpSlideBarcodeValidation;
+    private final Validator<String> donorNameValidator;
+    private final Validator<String> externalNameValidator;
+    private final Validator<String> externalBarcodeValidator;
+    private final Validator<String> visiumLpSlideBarcodeValidator;
+    private final Validator<String> tissueAdhesionBarcodeValidator;
     private final Validator<String> xeniumBarcodeValidator;
     private final Validator<String> replicateValidator;
-    private final Validator<String> xeniumLotValidator;
+    private final Validator<String> slideLotValidator;
     private final Validator<String> sectionValidator;
     private final Sanitiser<String> thicknessSanitiser;
     private final BlockFieldChecker blockFieldChecker;
@@ -46,13 +47,14 @@ public class RegisterValidationFactory {
                                      LabwareTypeRepo ltRepo, MediumRepo mediumRepo,
                                      FixativeRepo fixativeRepo, TissueRepo tissueRepo, SpeciesRepo speciesRepo,
                                      LabwareRepo labwareRepo, BioStateRepo bioStateRepo, CellClassRepo cellClassRepo,
-                                     @Qualifier("donorNameValidator") Validator<String> donorNameValidation,
-                                     @Qualifier("externalNameValidator") Validator<String> externalNameValidation,
-                                     @Qualifier("externalBarcodeValidator") Validator<String> externalBarcodeValidation,
-                                     @Qualifier("visiumLPBarcodeValidator") Validator<String> visiumLpSlideBarcodeValidation,
+                                     @Qualifier("donorNameValidator") Validator<String> donorNameValidator,
+                                     @Qualifier("externalNameValidator") Validator<String> externalNameValidator,
+                                     @Qualifier("externalBarcodeValidator") Validator<String> externalBarcodeValidator,
+                                     @Qualifier("visiumLPBarcodeValidator") Validator<String> visiumLpSlideBarcodeValidator,
+                                     @Qualifier("tissueAdhesionBarcodeValidator") Validator<String> tissueAdhesionBarcodeValidator,
                                      @Qualifier("xeniumBarcodeValidator") Validator<String> xeniumBarcodeValidator,
                                      @Qualifier("thicknessSanitiser") Sanitiser<String> thicknessSanitiser,
-                                     @Qualifier("xeniumLotValidator") Validator<String> xeniumLotValidator,
+                                     @Qualifier("slideLotValidator") Validator<String> slideLotValidator,
                                      @Qualifier("replicateValidator") Validator<String> replicateValidator,
                                      @Qualifier("sectionValidator") Validator<String> sectionValidator,
                                      BlockFieldChecker blockFieldChecker,
@@ -68,13 +70,14 @@ public class RegisterValidationFactory {
         this.labwareRepo = labwareRepo;
         this.bioStateRepo = bioStateRepo;
         this.cellClassRepo = cellClassRepo;
-        this.donorNameValidation = donorNameValidation;
-        this.externalNameValidation = externalNameValidation;
-        this.externalBarcodeValidation = externalBarcodeValidation;
-        this.visiumLpSlideBarcodeValidation = visiumLpSlideBarcodeValidation;
+        this.donorNameValidator = donorNameValidator;
+        this.externalNameValidator = externalNameValidator;
+        this.externalBarcodeValidator = externalBarcodeValidator;
+        this.visiumLpSlideBarcodeValidator = visiumLpSlideBarcodeValidator;
+        this.tissueAdhesionBarcodeValidator = tissueAdhesionBarcodeValidator;
         this.xeniumBarcodeValidator = xeniumBarcodeValidator;
         this.replicateValidator = replicateValidator;
-        this.xeniumLotValidator = xeniumLotValidator;
+        this.slideLotValidator = slideLotValidator;
         this.thicknessSanitiser = thicknessSanitiser;
         this.sectionValidator = sectionValidator;
         this.blockFieldChecker = blockFieldChecker;
@@ -85,8 +88,8 @@ public class RegisterValidationFactory {
 
     public RegisterValidation createBlockRegisterValidation(BlockRegisterRequest request) {
         return new BlockRegisterValidationImp(request, donorRepo, hmdmcRepo, ttRepo, ltRepo, mediumRepo,
-                fixativeRepo, tissueRepo, speciesRepo, cellClassRepo, labwareRepo, donorNameValidation,
-                externalNameValidation, replicateValidator, externalBarcodeValidation,
+                fixativeRepo, tissueRepo, speciesRepo, cellClassRepo, labwareRepo, donorNameValidator,
+                externalNameValidator, replicateValidator, externalBarcodeValidator,
                 blockFieldChecker, bioRiskService, workService);
     }
 
@@ -94,8 +97,9 @@ public class RegisterValidationFactory {
         return new SectionRegisterValidation(request, donorRepo, speciesRepo, ltRepo, labwareRepo,
                 hmdmcRepo, ttRepo, fixativeRepo, cellClassRepo, mediumRepo, tissueRepo, bioStateRepo,
                 slotRegionService, bioRiskService, workService,
-                externalBarcodeValidation, donorNameValidation, externalNameValidation, replicateValidator,
-                visiumLpSlideBarcodeValidation, xeniumBarcodeValidator, xeniumLotValidator, sectionValidator,
+                externalBarcodeValidator, donorNameValidator, externalNameValidator, replicateValidator,
+                visiumLpSlideBarcodeValidator, xeniumBarcodeValidator, tissueAdhesionBarcodeValidator,
+                slideLotValidator, sectionValidator,
                 thicknessSanitiser);
     }
 }

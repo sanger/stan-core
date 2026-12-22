@@ -38,13 +38,14 @@ public class SectionRegisterValidation {
     private final SlotRegionService slotRegionService;
     private final BioRiskService bioRiskService;
     private final WorkService workService;
-    private final Validator<String> externalBarcodeValidation;
-    private final Validator<String> donorNameValidation;
-    private final Validator<String> externalNameValidation;
-    private final Validator<String> visiumLpBarcodeValidation;
+    private final Validator<String> externalBarcodeValidator;
+    private final Validator<String> donorNameValidator;
+    private final Validator<String> externalNameValidator;
+    private final Validator<String> visiumLpBarcodeValidator;
     private final Validator<String> xeniumBarcodeValidator;
+    private final Validator<String> tissueAdhesionBarcodeValidator;
     private final Validator<String> replicateValidator;
-    private final Validator<String> xeniumLotValidator;
+    private final Validator<String> slideLotValidator;
     private final Validator<String> sectionValidator;
     private final Sanitiser<String> thicknessSanitiser;
 
@@ -55,10 +56,11 @@ public class SectionRegisterValidation {
                                      TissueTypeRepo tissueTypeRepo, FixativeRepo fixativeRepo, CellClassRepo cellClassRepo,
                                      MediumRepo mediumRepo, TissueRepo tissueRepo, BioStateRepo bioStateRepo,
                                      SlotRegionService slotRegionService, BioRiskService bioRiskService, WorkService workService,
-                                     Validator<String> externalBarcodeValidation, Validator<String> donorNameValidation,
-                                     Validator<String> externalNameValidation, Validator<String> replicateValidator,
-                                     Validator<String> visiumLpBarcodeValidation, Validator<String> xeniumBarcodeValidator,
-                                     Validator<String> xeniumLotValidator, Validator<String> sectionValidator,
+                                     Validator<String> externalBarcodeValidator, Validator<String> donorNameValidator,
+                                     Validator<String> externalNameValidator, Validator<String> replicateValidator,
+                                     Validator<String> visiumLpBarcodeValidator, Validator<String> xeniumBarcodeValidator,
+                                     Validator<String> tissueAdhesionBarcodeValidator,
+                                     Validator<String> slideLotValidator, Validator<String> sectionValidator,
                                      Sanitiser<String> thicknessSanitiser) {
         this.request = request;
         this.donorRepo = donorRepo;
@@ -75,13 +77,14 @@ public class SectionRegisterValidation {
         this.slotRegionService = slotRegionService;
         this.bioRiskService = bioRiskService;
         this.workService = workService;
-        this.externalBarcodeValidation = externalBarcodeValidation;
-        this.donorNameValidation = donorNameValidation;
-        this.externalNameValidation = externalNameValidation;
+        this.externalBarcodeValidator = externalBarcodeValidator;
+        this.donorNameValidator = donorNameValidator;
+        this.externalNameValidator = externalNameValidator;
         this.replicateValidator = replicateValidator;
-        this.visiumLpBarcodeValidation = visiumLpBarcodeValidation;
+        this.visiumLpBarcodeValidator = visiumLpBarcodeValidator;
         this.xeniumBarcodeValidator = xeniumBarcodeValidator;
-        this.xeniumLotValidator = xeniumLotValidator;
+        this.tissueAdhesionBarcodeValidator = tissueAdhesionBarcodeValidator;
+        this.slideLotValidator = slideLotValidator;
         this.sectionValidator = sectionValidator;
         this.thicknessSanitiser = thicknessSanitiser;
     }
@@ -134,8 +137,8 @@ public class SectionRegisterValidation {
             if (nullOrEmpty(content.getDonorIdentifier())) {
                 skip = true;
                 addProblem("Missing donor identifier.");
-            } else if (donorNameValidation!=null) {
-                donorNameValidation.validate(content.getDonorIdentifier(), this::addProblem);
+            } else if (donorNameValidator !=null) {
+                donorNameValidator.validate(content.getDonorIdentifier(), this::addProblem);
             }
             if (nullOrEmpty(content.getSpecies())) {
                 addProblem("Missing species.");
@@ -236,7 +239,7 @@ public class SectionRegisterValidation {
             lot = trimToNull(lot.toUpperCase());
             srl.setLot(lot);
             if (lot != null) {
-                xeniumLotValidator.validate(lot, this::addProblem);
+                slideLotValidator.validate(lot, this::addProblem);
             }
         }
     }
@@ -274,18 +277,20 @@ public class SectionRegisterValidation {
             boolean separatePrebarcode = !(nullOrEmpty(lw.getPreBarcode()) || lw.getPreBarcode().equalsIgnoreCase(bc));
             Validator<String> bcVal;
             if ("Visium LP".equalsIgnoreCase(lw.getLabwareType())) {
-                bcVal = visiumLpBarcodeValidation;
+                bcVal = visiumLpBarcodeValidator;
             } else if ("xenium".equalsIgnoreCase(lw.getLabwareType())) {
                 bcVal = xeniumBarcodeValidator;
+            } else if ("tissue adhesion slide".equalsIgnoreCase(lw.getLabwareType())) {
+                bcVal = tissueAdhesionBarcodeValidator;
             } else {
-                bcVal = externalBarcodeValidation;
+                bcVal = externalBarcodeValidator;
             }
 
             String problem = findBarcodeProblem(bc, seenBarcodes);
             if (problem!=null) {
                 bcProblem.accept(problem, bc);
             } else if (separatePrebarcode) {
-                externalBarcodeValidation.validate(bc, this::addProblem);
+                externalBarcodeValidator.validate(bc, this::addProblem);
             } else {
                 bcVal.validate(bc, this::addProblem);
             }
@@ -397,7 +402,7 @@ public class SectionRegisterValidation {
             } else if (!seenExternalNames.add(externalIdentifier.toUpperCase())) {
                 problemFn.accept("Repeated external identifier{s}", externalIdentifier);
             } else {
-                externalNameValidation.validate(externalIdentifier, this::addProblem);
+                externalNameValidator.validate(externalIdentifier, this::addProblem);
                 if (existingTissueMap.get(externalIdentifier)!=null) {
                     problemFn.accept("External identifier{s} already in use", externalIdentifier);
                 }
