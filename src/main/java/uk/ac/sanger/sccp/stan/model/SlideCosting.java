@@ -13,8 +13,9 @@ public enum SlideCosting {
         if (name==null) {
             return Optional.empty();
         }
+        String sanitisedName = name.replace(" ","_");
         return Arrays.stream(SlideCosting.values())
-                .filter(sc -> sc.name().equalsIgnoreCase(name))
+                .filter(sc -> sc.name().equalsIgnoreCase(sanitisedName))
                 .findAny();
     }
 }
